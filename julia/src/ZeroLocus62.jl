@@ -555,8 +555,6 @@ end
 
 serialize_weights(weights::Vector{Int}) = "[" * join(string.(weights), ",") * "]"
 
-flat_row(row) = Tuple(Iterators.flatten(row))
-
 function equal_factor_blocks(factors::Vector{Factor})
     return [block for block in factor_blocks(factors) if length(block) > 1]
 end
@@ -577,7 +575,7 @@ end
 function single_summand_factor_order(factors::Vector{Factor}, summand::Vector{Vector{Int}})
     order = collect(eachindex(factors))
     for block in equal_factor_blocks(factors)
-        sorted_block = sort(block; by = index -> (Tuple(summand[index]), index))
+        sorted_block = sort(block; by = index -> (summand[index], index))
         for (position, factor_index) in zip(block, sorted_block)
             order[position] = factor_index
         end
@@ -588,9 +586,9 @@ end
 function refine_row_groups(groups, column_values, factor_index::Int)
     refined = Vector{Vector{Int}}()
     for group in groups
-        buckets = Dict{Tuple,Vector{Int}}()
+        buckets = Dict{Vector{Int},Vector{Int}}()
         for row_index in group
-            key = Tuple(column_values[factor_index][row_index])
+            key = column_values[factor_index][row_index]
             push!(get!(buckets, key, Int[]), row_index)
         end
         for key in sort(collect(keys(buckets)))
@@ -633,11 +631,10 @@ function column_signature(
     summands::Vector{Vector{Vector{Int}}},
     summands_f::Union{Vector{Vector{Vector{Int}}},Nothing},
 )
-    parts = Any[Tuple(Tuple(row[index]) for row in summands)]
-    if summands_f !== nothing
-        push!(parts, Tuple(Tuple(row[index]) for row in summands_f))
-    end
-    return Tuple(parts)
+    return (
+        [row[index] for row in summands],
+        summands_f === nothing ? nothing : [row[index] for row in summands_f],
+    )
 end
 
 function canonical_factor_order_dp(
@@ -669,10 +666,6 @@ function canonical_factor_order_dp(
     column_signatures =
         [column_signature(index, summands, summands_f) for index in eachindex(factors)]
 
-    function groups_key(groups)
-        return Tuple(Tuple(group) for group in groups)
-    end
-
     function best_suffix(groups, groups_f, remaining::Vector{Int})
         if isempty(remaining)
             if summands_f === nothing
@@ -683,11 +676,9 @@ function canonical_factor_order_dp(
                 (empty_suffix_certificate(groups), empty_suffix_certificate(groups_f)),
             )
         end
-        key = (
-            groups_key(groups),
-            groups_f === nothing ? nothing : groups_key(groups_f),
-            Tuple(remaining),
-        )
+        # Keep these as vectors: tuples would put the shape of the partition in the
+        # type of the key, and recompile the lookup for every new shape.
+        key = (groups, groups_f, remaining)
         if haskey(memo, key)
             return memo[key]
         end
@@ -800,9 +791,9 @@ function canonicalize(
         _, summands_f = reorder(best_order, factors, summands_f)
     end
     factors, summands = reorder(best_order, factors, summands)
-    sort!(summands; by = flat_row)
+    sort!(summands)
     if is_degeneracy
-        sort!(summands_f; by = flat_row)
+        sort!(summands_f)
         return factors, summands, summands_f, k
     end
     return factors, summands
