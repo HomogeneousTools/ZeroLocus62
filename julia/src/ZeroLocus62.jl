@@ -669,10 +669,6 @@ function canonical_factor_order_dp(
     column_signatures =
         [column_signature(index, summands, summands_f) for index in eachindex(factors)]
 
-    function groups_key(groups)
-        return Tuple(Tuple(group) for group in groups)
-    end
-
     function best_suffix(groups, groups_f, remaining::Vector{Int})
         if isempty(remaining)
             if summands_f === nothing
@@ -683,11 +679,9 @@ function canonical_factor_order_dp(
                 (empty_suffix_certificate(groups), empty_suffix_certificate(groups_f)),
             )
         end
-        key = (
-            groups_key(groups),
-            groups_f === nothing ? nothing : groups_key(groups_f),
-            Tuple(remaining),
-        )
+        # Keep these as vectors: tuples would put the shape of the partition in the
+        # type of the key, and recompile the lookup for every new shape.
+        key = (groups, groups_f, remaining)
         if haskey(memo, key)
             return memo[key]
         end
